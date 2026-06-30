@@ -3,13 +3,22 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Zhumic Comic Creation Studio API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: ai
+    description: AI generation operations
+  - name: characters
+    description: Character management
+  - name: comics
+    description: Comic management
+  - name: history
+    description: AI generation history
+
 paths:
   /healthz:
     get:
@@ -24,6 +33,344 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /generate/image:
+    post:
+      operationId: generateImage
+      tags: [ai]
+      summary: Generate an AI image from a text prompt
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ImageGenInput"
+      responses:
+        "200":
+          description: Generated image result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResult"
+
+  /generate/background:
+    post:
+      operationId: generateBackground
+      tags: [ai]
+      summary: Generate an AI comic background image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/BackgroundGenInput"
+      responses:
+        "200":
+          description: Generated background image result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResult"
+
+  /generate/pose:
+    post:
+      operationId: generatePose
+      tags: [ai]
+      summary: Generate a character pose image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PoseGenInput"
+      responses:
+        "200":
+          description: Generated pose image result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResult"
+
+  /generate/story:
+    post:
+      operationId: generateStory
+      tags: [ai]
+      summary: Generate a comic story script
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StoryGenInput"
+      responses:
+        "200":
+          description: Generated story text
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StoryResult"
+
+  /generate/video:
+    post:
+      operationId: generateVideo
+      tags: [ai]
+      summary: Mock video generation (placeholder for MVP)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/VideoGenInput"
+      responses:
+        "200":
+          description: Mock video result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResult"
+
+  /style-transfer:
+    post:
+      operationId: styleTransfer
+      tags: [ai]
+      summary: Apply an art style to an uploaded image
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StyleTransferInput"
+      responses:
+        "200":
+          description: Style-transferred image result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/GenerationResult"
+
+  /history:
+    get:
+      operationId: getHistory
+      tags: [history]
+      summary: Get AI generation history
+      responses:
+        "200":
+          description: List of past generations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/GenerationHistoryEntry"
+
+  /history/clear:
+    delete:
+      operationId: clearHistory
+      tags: [history]
+      summary: Clear all AI generation history
+      responses:
+        "200":
+          description: Cleared
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /characters:
+    get:
+      operationId: listCharacters
+      tags: [characters]
+      summary: List all saved characters
+      responses:
+        "200":
+          description: Characters list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Character"
+    post:
+      operationId: createCharacter
+      tags: [characters]
+      summary: Save a new character
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CharacterInput"
+      responses:
+        "201":
+          description: Character saved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Character"
+
+  /characters/{id}:
+    get:
+      operationId: getCharacter
+      tags: [characters]
+      summary: Get a character by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Character
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Character"
+    patch:
+      operationId: updateCharacter
+      tags: [characters]
+      summary: Update a character
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CharacterUpdate"
+      responses:
+        "200":
+          description: Updated character
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Character"
+    delete:
+      operationId: deleteCharacter
+      tags: [characters]
+      summary: Delete a character
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /comics:
+    get:
+      operationId: listComics
+      tags: [comics]
+      summary: List all comics
+      responses:
+        "200":
+          description: Comics list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Comic"
+    post:
+      operationId: createComic
+      tags: [comics]
+      summary: Create a new comic
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComicInput"
+      responses:
+        "201":
+          description: Comic created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comic"
+
+  /comics/{id}:
+    get:
+      operationId: getComic
+      tags: [comics]
+      summary: Get a comic by ID
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Comic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comic"
+    patch:
+      operationId: updateComic
+      tags: [comics]
+      summary: Update a comic
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ComicUpdate"
+      responses:
+        "200":
+          description: Updated comic
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Comic"
+    delete:
+      operationId: deleteComic
+      tags: [comics]
+      summary: Delete a comic
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResponse"
+
+  /stats:
+    get:
+      operationId: getStats
+      tags: [comics]
+      summary: Get dashboard stats (counts, recent activity)
+      responses:
+        "200":
+          description: App-wide stats
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardStats"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +381,287 @@ components:
       required:
         - status
 
+    SuccessResponse:
+      type: object
+      properties:
+        success:
+          type: boolean
+        message:
+          type: string
+      required:
+        - success
+
+    ImageGenInput:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+        style:
+          type: string
+          enum: [Anime, Manhwa, Realistic, Chibi, Manga]
+        negativePrompt:
+          type: ["string", "null"]
+        size:
+          type: string
+          enum: ["512x512", "768x768", "1024x1024"]
+
+    BackgroundGenInput:
+      type: object
+      required: [style, time, mood]
+      properties:
+        style:
+          type: string
+          enum: [City, Forest, School, Rooftop, Dungeon, Space, Ocean]
+        time:
+          type: string
+          enum: [Day, Night, Sunset, Dawn]
+        mood:
+          type: string
+          enum: [Dramatic, Romantic, Horror, Comedy, Action]
+
+    PoseGenInput:
+      type: object
+      required: [character, poseType, angle]
+      properties:
+        character:
+          type: string
+        poseType:
+          type: string
+          enum: [Standing, Running, Fighting, Crying, Laughing, Angry, Sitting, Falling]
+        angle:
+          type: string
+          enum: [Front, Side, "3/4 View", Back]
+
+    StoryGenInput:
+      type: object
+      required: [genre, length]
+      properties:
+        genre:
+          type: string
+          enum: [Shonen, Shojo, Seinen, Comedy, Horror, Fantasy]
+        characters:
+          type: ["string", "null"]
+        length:
+          type: string
+          enum: [Short, Medium, Long]
+
+    VideoGenInput:
+      type: object
+      required: [prompt]
+      properties:
+        prompt:
+          type: string
+        duration:
+          type: integer
+        style:
+          type: string
+          enum: [Anime, Manhwa, Realistic]
+
+    StyleTransferInput:
+      type: object
+      required: [imageBase64, targetStyle]
+      properties:
+        imageBase64:
+          type: string
+        targetStyle:
+          type: string
+          enum: [Manhwa, Shonen, Shojo, Chibi, Moe, Realistic]
+
+    GenerationResult:
+      type: object
+      required: [id, type, imageUrl, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        imageUrl:
+          type: string
+        prompt:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    StoryResult:
+      type: object
+      required: [id, text, createdAt]
+      properties:
+        id:
+          type: integer
+        text:
+          type: string
+        genre:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    GenerationHistoryEntry:
+      type: object
+      required: [id, type, prompt, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+        prompt:
+          type: string
+        imageUrl:
+          type: ["string", "null"]
+        text:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    Character:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        gender:
+          type: ["string", "null"]
+        bodyType:
+          type: ["string", "null"]
+        faceType:
+          type: ["string", "null"]
+        hairStyle:
+          type: ["string", "null"]
+        hairColor:
+          type: ["string", "null"]
+        eyeStyle:
+          type: ["string", "null"]
+        eyeColor:
+          type: ["string", "null"]
+        skinTone:
+          type: ["string", "null"]
+        outfit:
+          type: ["string", "null"]
+        accessories:
+          type: ["string", "null"]
+        role:
+          type: ["string", "null"]
+        artStyle:
+          type: ["string", "null"]
+        data:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    CharacterInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+        gender:
+          type: ["string", "null"]
+        bodyType:
+          type: ["string", "null"]
+        faceType:
+          type: ["string", "null"]
+        hairStyle:
+          type: ["string", "null"]
+        hairColor:
+          type: ["string", "null"]
+        eyeStyle:
+          type: ["string", "null"]
+        eyeColor:
+          type: ["string", "null"]
+        skinTone:
+          type: ["string", "null"]
+        outfit:
+          type: ["string", "null"]
+        accessories:
+          type: ["string", "null"]
+        role:
+          type: ["string", "null"]
+        artStyle:
+          type: ["string", "null"]
+        data:
+          type: ["string", "null"]
+
+    CharacterUpdate:
+      type: object
+      properties:
+        name:
+          type: ["string", "null"]
+        gender:
+          type: ["string", "null"]
+        bodyType:
+          type: ["string", "null"]
+        hairStyle:
+          type: ["string", "null"]
+        hairColor:
+          type: ["string", "null"]
+        outfit:
+          type: ["string", "null"]
+        data:
+          type: ["string", "null"]
+
+    Comic:
+      type: object
+      required: [id, title, createdAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        genre:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [draft, published, completed]
+        data:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+        updatedAt:
+          type: string
+
+    ComicInput:
+      type: object
+      required: [title]
+      properties:
+        title:
+          type: string
+        genre:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [draft, published, completed]
+        data:
+          type: ["string", "null"]
+
+    ComicUpdate:
+      type: object
+      properties:
+        title:
+          type: ["string", "null"]
+        genre:
+          type: ["string", "null"]
+        status:
+          type: ["string", "null"]
+        data:
+          type: ["string", "null"]
+
+    DashboardStats:
+      type: object
+      required: [totalCharacters, totalComics, totalGenerations, recentGenerations]
+      properties:
+        totalCharacters:
+          type: integer
+        totalComics:
+          type: integer
+        totalGenerations:
+          type: integer
+        draftComics:
+          type: integer
+        publishedComics:
+          type: integer
+        recentGenerations:
+          type: array
+          items:
+            $ref: "#/components/schemas/GenerationHistoryEntry"

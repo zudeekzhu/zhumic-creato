@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Zhumic — Comic Creation Studio"
+version = "1.0.0"
+id = "artifacts/zhumic"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18644
+
+[services.development]
+run = "pnpm --filter @workspace/zhumic run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/zhumic", "run", "build" ]
+publicDir = "artifacts/zhumic/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18644"
+BASE_PATH = "/"
