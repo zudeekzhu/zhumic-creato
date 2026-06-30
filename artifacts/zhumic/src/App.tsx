@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
+import { CommandPalette } from "@/components/CommandPalette";
 import NotFound from "@/pages/not-found";
 
 // Page Imports
@@ -51,6 +52,7 @@ function App() {
         <TooltipProvider>
           <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
             <Router />
+            <CommandPalette />
           </WouterRouter>
           <Toaster />
         </TooltipProvider>
