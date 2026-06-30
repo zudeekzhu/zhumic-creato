@@ -1,0 +1,3 @@
+- [Zhumic project setup](zhumic-setup.md) — Full-stack comic studio; React+Vite frontend at /, Express API at /api, Postgres+Drizzle DB
+- [API enum constraints](zhumic-api-enums.md) — Generated API enums have specific allowed values; import from @workspace/api-client-react, never guess values
+- [ClearHistory hook signature](zhumic-api-enums.md) — useClearHistory().mutate() takes `undefined` not `{}` (void mutation)
