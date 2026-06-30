@@ -23,7 +23,7 @@ router.get("/characters", async (req, res) => {
 
 router.post("/characters", async (req, res) => {
   const parse = CreateCharacterBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
   try {
     const [character] = await db.insert(charactersTable).values(parse.data).returning();
     res.status(201).json(formatCharacter(character));
@@ -35,10 +35,10 @@ router.post("/characters", async (req, res) => {
 
 router.get("/characters/:id", async (req, res) => {
   const parse = GetCharacterParams.safeParse({ id: Number(req.params.id) });
-  if (!parse.success) return res.status(400).json({ error: "Invalid id" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid id" }); return; }
   try {
     const [character] = await db.select().from(charactersTable).where(eq(charactersTable.id, parse.data.id));
-    if (!character) return res.status(404).json({ error: "Not found" });
+    if (!character) { res.status(404).json({ error: "Not found" }); return; }
     res.json(formatCharacter(character));
   } catch (err) {
     req.log.error({ err }, "Failed to get character");
@@ -48,16 +48,17 @@ router.get("/characters/:id", async (req, res) => {
 
 router.patch("/characters/:id", async (req, res) => {
   const paramParse = UpdateCharacterParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParse.success) return res.status(400).json({ error: "Invalid id" });
+  if (!paramParse.success) { res.status(400).json({ error: "Invalid id" }); return; }
   const bodyParse = UpdateCharacterBody.safeParse(req.body);
-  if (!bodyParse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!bodyParse.success) { res.status(400).json({ error: "Invalid input" }); return; }
   try {
+    const updateData = bodyParse.data as Partial<typeof charactersTable.$inferInsert>;
     const [character] = await db
       .update(charactersTable)
-      .set(bodyParse.data)
+      .set(updateData)
       .where(eq(charactersTable.id, paramParse.data.id))
       .returning();
-    if (!character) return res.status(404).json({ error: "Not found" });
+    if (!character) { res.status(404).json({ error: "Not found" }); return; }
     res.json(formatCharacter(character));
   } catch (err) {
     req.log.error({ err }, "Failed to update character");
@@ -67,7 +68,7 @@ router.patch("/characters/:id", async (req, res) => {
 
 router.delete("/characters/:id", async (req, res) => {
   const parse = DeleteCharacterParams.safeParse({ id: Number(req.params.id) });
-  if (!parse.success) return res.status(400).json({ error: "Invalid id" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid id" }); return; }
   try {
     await db.delete(charactersTable).where(eq(charactersTable.id, parse.data.id));
     res.json({ success: true });

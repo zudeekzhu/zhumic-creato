@@ -23,7 +23,7 @@ router.get("/comics", async (req, res) => {
 
 router.post("/comics", async (req, res) => {
   const parse = CreateComicBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
   try {
     const [comic] = await db.insert(comicsTable).values(parse.data).returning();
     res.status(201).json(formatComic(comic));
@@ -35,10 +35,10 @@ router.post("/comics", async (req, res) => {
 
 router.get("/comics/:id", async (req, res) => {
   const parse = GetComicParams.safeParse({ id: Number(req.params.id) });
-  if (!parse.success) return res.status(400).json({ error: "Invalid id" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid id" }); return; }
   try {
     const [comic] = await db.select().from(comicsTable).where(eq(comicsTable.id, parse.data.id));
-    if (!comic) return res.status(404).json({ error: "Not found" });
+    if (!comic) { res.status(404).json({ error: "Not found" }); return; }
     res.json(formatComic(comic));
   } catch (err) {
     req.log.error({ err }, "Failed to get comic");
@@ -48,16 +48,17 @@ router.get("/comics/:id", async (req, res) => {
 
 router.patch("/comics/:id", async (req, res) => {
   const paramParse = UpdateComicParams.safeParse({ id: Number(req.params.id) });
-  if (!paramParse.success) return res.status(400).json({ error: "Invalid id" });
+  if (!paramParse.success) { res.status(400).json({ error: "Invalid id" }); return; }
   const bodyParse = UpdateComicBody.safeParse(req.body);
-  if (!bodyParse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!bodyParse.success) { res.status(400).json({ error: "Invalid input" }); return; }
   try {
+    const updateData = bodyParse.data as Partial<typeof comicsTable.$inferInsert>;
     const [comic] = await db
       .update(comicsTable)
-      .set({ ...bodyParse.data, updatedAt: new Date() })
+      .set({ ...updateData, updatedAt: new Date() })
       .where(eq(comicsTable.id, paramParse.data.id))
       .returning();
-    if (!comic) return res.status(404).json({ error: "Not found" });
+    if (!comic) { res.status(404).json({ error: "Not found" }); return; }
     res.json(formatComic(comic));
   } catch (err) {
     req.log.error({ err }, "Failed to update comic");
@@ -67,7 +68,7 @@ router.patch("/comics/:id", async (req, res) => {
 
 router.delete("/comics/:id", async (req, res) => {
   const parse = DeleteComicParams.safeParse({ id: Number(req.params.id) });
-  if (!parse.success) return res.status(400).json({ error: "Invalid id" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid id" }); return; }
   try {
     await db.delete(comicsTable).where(eq(comicsTable.id, parse.data.id));
     res.json({ success: true });

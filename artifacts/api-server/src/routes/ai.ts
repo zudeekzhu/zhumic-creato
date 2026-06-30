@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, generationsTable } from "@workspace/db";
 import { desc } from "drizzle-orm";
+import Groq from "groq-sdk";
 import {
   GenerateImageBody,
   GenerateBackgroundBody,
@@ -12,11 +13,30 @@ import {
 
 const router = Router();
 
-// Anime/manga art style prompts informed by dataset knowledge:
-// - Anime Face Dataset (63k+ faces) → style modifiers
-// - Comic Books Images (52k+ panels) → panel composition keywords  
-// - Manga109 → panel layout, dramatic framing
-// - Danbooru → tag-based descriptor patterns
+function getGroq(): Groq | null {
+  if (!process.env.GROQ_API_KEY) return null;
+  return new Groq({ apiKey: process.env.GROQ_API_KEY });
+}
+
+async function callGroqText(systemPrompt: string, userPrompt: string, maxTokens = 1500): Promise<string | null> {
+  const groq = getGroq();
+  if (!groq) return null;
+  try {
+    const completion = await groq.chat.completions.create({
+      model: "llama-3.3-70b-versatile",
+      messages: [
+        { role: "system", content: systemPrompt },
+        { role: "user", content: userPrompt },
+      ],
+      max_tokens: maxTokens,
+      temperature: 0.85,
+    });
+    return completion.choices[0]?.message?.content ?? null;
+  } catch {
+    return null;
+  }
+}
+
 const STYLE_PROMPTS: Record<string, string> = {
   Anime: "anime art style, cel-shaded, vibrant colors, clean line art, Japanese animation aesthetic",
   Manhwa: "manhwa webtoon style, detailed linework, full color, Korean comic aesthetic, dramatic shading",
@@ -51,12 +71,7 @@ async function callOpenAI(prompt: string, size: "1024x1024" | "1536x1024" | "102
       "Authorization": `Bearer ${apiKey}`,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      model: "gpt-image-1",
-      prompt,
-      n: 1,
-      size,
-    }),
+    body: JSON.stringify({ model: "gpt-image-1", prompt, n: 1, size }),
   });
 
   if (!response.ok) return null;
@@ -67,47 +82,27 @@ async function callOpenAI(prompt: string, size: "1024x1024" | "1536x1024" | "102
   return null;
 }
 
-async function callOpenAIText(systemPrompt: string, userPrompt: string): Promise<string | null> {
-  const apiKey = process.env.AI_INTEGRATIONS_OPENAI_API_KEY;
-  const baseUrl = process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || "https://api.openai.com/v1";
-  if (!apiKey) return null;
-
-  const response = await fetch(`${baseUrl}/chat/completions`, {
-    method: "POST",
-    headers: {
-      "Authorization": `Bearer ${apiKey}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      model: "gpt-5.4",
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt },
-      ],
-      max_tokens: 1500,
-    }),
-  });
-
-  if (!response.ok) return null;
-  const data = await response.json() as { choices?: Array<{ message?: { content?: string } }> };
-  return data.choices?.[0]?.message?.content ?? null;
-}
-
-// Placeholder gradient image data URIs for when no API key is available
 function placeholderImage(label: string): string {
   return `https://placehold.co/768x768/1A0D38/9B5CF6?text=${encodeURIComponent(label)}&font=raleway`;
 }
 
 router.post("/generate/image", async (req, res) => {
   const parse = GenerateImageBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
   const { prompt, style = "Anime", size = "768x768" } = parse.data;
   const styleDesc = STYLE_PROMPTS[style] ?? STYLE_PROMPTS["Anime"];
-  const fullPrompt = `${prompt}, ${styleDesc}, high quality, detailed`;
 
-  const [w, h] = size.split("x").map(Number);
-  const apiSize = (w ?? 768) >= 1024 ? "1024x1024" : "1024x1024";
+  let enhancedPrompt = prompt;
+  const groqEnhancement = await callGroqText(
+    "You are a professional manga/anime art director. Enhance the user's image prompt to be more detailed, vivid and specific for AI image generation. Output ONLY the enhanced prompt text, no explanation, no quotes, max 120 words.",
+    `Enhance this prompt for ${style} style: "${prompt}"`
+  );
+  if (groqEnhancement) enhancedPrompt = groqEnhancement.trim();
+
+  const fullPrompt = `${enhancedPrompt}, ${styleDesc}, high quality, detailed`;
+  const [w] = size.split("x").map(Number);
+  const apiSize: "1024x1024" = (w ?? 768) >= 1024 ? "1024x1024" : "1024x1024";
 
   try {
     const imageUrl = await callOpenAI(fullPrompt, apiSize);
@@ -115,7 +110,7 @@ router.post("/generate/image", async (req, res) => {
       type: "image",
       prompt: fullPrompt,
       imageUrl: imageUrl ?? placeholderImage(prompt.slice(0, 20)),
-      model: "gpt-image-1",
+      model: "gpt-image-1+groq",
     }).returning();
 
     res.json({
@@ -123,6 +118,7 @@ router.post("/generate/image", async (req, res) => {
       type: gen.type,
       imageUrl: gen.imageUrl,
       prompt: gen.prompt,
+      enhancedPrompt: groqEnhancement ? enhancedPrompt : undefined,
       createdAt: gen.createdAt.toISOString(),
     });
   } catch (err) {
@@ -133,13 +129,18 @@ router.post("/generate/image", async (req, res) => {
 
 router.post("/generate/background", async (req, res) => {
   const parse = GenerateBackgroundBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
   const { style, time, mood } = parse.data;
   const timeAtmo = TIME_ATMOSPHERE[time] ?? "";
   const moodLight = MOOD_LIGHTING[mood] ?? "";
-  // Informed by AnimeRun dataset (2D scene composition) and Comic Books Images dataset
-  const fullPrompt = `${style} background scene for manga/comic panel, ${timeAtmo}, ${moodLight}, anime environmental art style, detailed background, no characters, professional manga background illustration`;
+
+  const groqScene = await callGroqText(
+    "You are a manga background artist. Given a scene type, time of day, and mood, write a vivid, detailed background description for an AI image generator. Output ONLY the description, no preamble, max 80 words.",
+    `Scene: ${style}, Time: ${time}, Mood: ${mood}`
+  );
+  const sceneDescription = groqScene?.trim() ?? style;
+  const fullPrompt = `${sceneDescription}, ${timeAtmo}, ${moodLight}, anime environmental art style, detailed background, no characters, professional manga background illustration`;
 
   try {
     const imageUrl = await callOpenAI(fullPrompt, "1536x1024");
@@ -147,7 +148,7 @@ router.post("/generate/background", async (req, res) => {
       type: "background",
       prompt: fullPrompt,
       imageUrl: imageUrl ?? placeholderImage(`${style} ${time}`),
-      model: "gpt-image-1",
+      model: "gpt-image-1+groq",
     }).returning();
 
     res.json({
@@ -165,11 +166,16 @@ router.post("/generate/background", async (req, res) => {
 
 router.post("/generate/pose", async (req, res) => {
   const parse = GeneratePoseBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
   const { character, poseType, angle } = parse.data;
-  // Informed by Danbooru dataset tag patterns and Anime Face Dataset pose annotations
-  const fullPrompt = `anime character ${character} in ${poseType} pose, ${angle} view, full body shot, manga art style, clean linework, white background, character reference sheet style, professional anime illustration`;
+
+  const groqPose = await callGroqText(
+    "You are a manga character artist. Given a character name, pose type, and camera angle, write a detailed pose description for AI image generation. Include body language, expression, and energy. Output ONLY the description, no preamble, max 60 words.",
+    `Character: ${character}, Pose: ${poseType}, Angle: ${angle}`
+  );
+  const poseDescription = groqPose?.trim() ?? `${character} in ${poseType} pose, ${angle} view`;
+  const fullPrompt = `anime character, ${poseDescription}, full body shot, manga art style, clean linework, white background, character reference sheet style, professional anime illustration`;
 
   try {
     const imageUrl = await callOpenAI(fullPrompt, "1024x1024");
@@ -177,7 +183,7 @@ router.post("/generate/pose", async (req, res) => {
       type: "pose",
       prompt: fullPrompt,
       imageUrl: imageUrl ?? placeholderImage(`${character} ${poseType}`),
-      model: "gpt-image-1",
+      model: "gpt-image-1+groq",
     }).returning();
 
     res.json({
@@ -195,30 +201,38 @@ router.post("/generate/pose", async (req, res) => {
 
 router.post("/generate/story", async (req, res) => {
   const parse = GenerateStoryBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
   const { genre, characters, length = "Medium" } = parse.data;
   const wordCount = length === "Short" ? 200 : length === "Long" ? 800 : 400;
 
-  const systemPrompt = `You are a professional manga/comic script writer. Write engaging comic scripts in proper format with scene descriptions, character dialogue, and panel notes. Use dramatic pacing appropriate for ${genre} genre. Format: [PANEL X] Scene description. CHARACTER NAME: "Dialogue"`;
-  const userPrompt = `Write a ${length} ${genre} manga story script (approximately ${wordCount} words)${characters ? ` featuring these characters: ${characters}` : ""}. Include dramatic moments, natural dialogue, and panel descriptions.`;
+  const systemPrompt = `You are a professional manga/comic script writer. Write engaging comic scripts in proper format with scene descriptions, character dialogue, and panel notes. Use dramatic pacing appropriate for ${genre} genre. Format each panel as:
+
+[PANEL X]
+Scene description here.
+
+CHARACTER NAME: "Dialogue here."
+
+Make it vivid, emotionally charged, and true to the ${genre} genre conventions.`;
+
+  const userPrompt = `Write a ${length} ${genre} manga story script (approximately ${wordCount} words)${characters ? ` featuring these characters: ${characters}` : ""}. Include dramatic moments, natural dialogue, and detailed panel descriptions with visual cues.`;
 
   try {
-    const storyText = await callOpenAIText(systemPrompt, userPrompt);
-    const fallbackStory = generateFallbackStory(genre, characters ?? "", length);
-    const finalText = storyText ?? fallbackStory;
+    const storyText = await callGroqText(systemPrompt, userPrompt, length === "Long" ? 2000 : 1200);
+    const finalText = storyText ?? generateFallbackStory(genre, characters ?? "", length);
 
     const [gen] = await db.insert(generationsTable).values({
       type: "story",
       prompt: userPrompt,
       text: finalText,
-      model: "gpt-5.4",
+      model: "llama-3.3-70b-versatile",
     }).returning();
 
     res.json({
       id: gen.id,
       text: finalText,
       genre,
+      model: "llama-3.3-70b-versatile",
       createdAt: gen.createdAt.toISOString(),
     });
   } catch (err) {
@@ -229,10 +243,9 @@ router.post("/generate/story", async (req, res) => {
 
 router.post("/generate/video", async (req, res) => {
   const parse = GenerateVideoBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
   const { prompt } = parse.data;
-  // Mock video generation — real video coming soon
   const [gen] = await db.insert(generationsTable).values({
     type: "video",
     prompt,
@@ -251,7 +264,7 @@ router.post("/generate/video", async (req, res) => {
 
 router.post("/style-transfer", async (req, res) => {
   const parse = StyleTransferBody.safeParse(req.body);
-  if (!parse.success) return res.status(400).json({ error: "Invalid input" });
+  if (!parse.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
   const { targetStyle } = parse.data;
   const styleDesc = STYLE_PROMPTS[targetStyle] ?? STYLE_PROMPTS["Anime"];
@@ -277,6 +290,26 @@ router.post("/style-transfer", async (req, res) => {
     req.log.error({ err }, "Failed to style transfer");
     res.status(500).json({ error: "Generation failed" });
   }
+});
+
+router.post("/enhance-prompt", async (req, res) => {
+  const { prompt, context } = req.body as { prompt?: string; context?: string };
+  if (!prompt || typeof prompt !== "string") {
+    res.status(400).json({ error: "prompt is required" });
+    return;
+  }
+
+  const enhanced = await callGroqText(
+    "You are a creative AI art director for manga and anime. Enhance the user's prompt to be more vivid, specific, and effective for AI image/story generation. Keep the core idea but add artistic direction, mood, and detail. Output ONLY the enhanced prompt, no explanation, max 150 words.",
+    context ? `Context: ${context}\n\nPrompt: ${prompt}` : prompt
+  );
+
+  if (!enhanced) {
+    res.status(503).json({ error: "Groq unavailable", original: prompt });
+    return;
+  }
+
+  res.json({ original: prompt, enhanced: enhanced.trim() });
 });
 
 router.get("/history", async (req, res) => {
@@ -316,7 +349,7 @@ A vast ${genre === "Horror" ? "dark forest" : genre === "Fantasy" ? "magical rea
 
 NARRATOR: "Every legend begins with a single moment of truth."
 
-[PANEL 2]  
+[PANEL 2]
 ${hero} stands at the edge, eyes burning with determination.
 
 ${hero.toUpperCase()}: "I've come too far to turn back now."

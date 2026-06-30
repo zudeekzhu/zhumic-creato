@@ -6,8 +6,8 @@ import {
   useGenerateStory, useGenerateVideo, useStyleTransfer,
   useGetHistory, useClearHistory, getGetHistoryQueryKey,
 } from "@workspace/api-client-react";
-import { useQueryClient } from "@tanstack/react-query";
-import { Image as ImageIcon, Video, Wand2, User, Palette, BookText, Trash2, Download, Copy, Clock } from "lucide-react";
+import { useQueryClient, useMutation } from "@tanstack/react-query";
+import { Image as ImageIcon, Video, Wand2, User, Palette, BookText, Trash2, Download, Copy, Clock, Sparkles, Zap } from "lucide-react";
 
 import {
   ImageGenInputSize, ImageGenInputStyle,
@@ -117,6 +117,19 @@ export default function AIStudio() {
   const [videoStyle, setVideoStyle] = useState<VideoGenInputStyle>("Anime");
   const genVideo = useGenerateVideo();
 
+  // Groq prompt enhancer
+  const enhancePrompt = useMutation({
+    mutationFn: async ({ prompt, context }: { prompt: string; context?: string }) => {
+      const res = await fetch("/api/enhance-prompt", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ prompt, context }),
+      });
+      const data = await res.json() as { enhanced?: string; original?: string };
+      return data.enhanced ?? prompt;
+    },
+  });
+
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -152,9 +165,18 @@ export default function AIStudio() {
 
           {/* 1. Image Generator */}
           <GenCard icon={ImageIcon} title="Image Generator" iconColor="text-primary">
-            <textarea data-testid="input-image-prompt" value={imgPrompt} onChange={e => setImgPrompt(e.target.value)}
-              placeholder="A cyberpunk city alleyway with neon signs..."
-              className="w-full bg-input/30 border border-border rounded-lg p-3 text-xs min-h-[80px] resize-none focus:ring-1 focus:ring-primary focus:outline-none" />
+            <div className="relative">
+              <textarea data-testid="input-image-prompt" value={imgPrompt} onChange={e => setImgPrompt(e.target.value)}
+                placeholder="A cyberpunk city alleyway with neon signs..."
+                className="w-full bg-input/30 border border-border rounded-lg p-3 text-xs min-h-[80px] resize-none focus:ring-1 focus:ring-primary focus:outline-none pr-20" />
+              <button
+                onClick={() => enhancePrompt.mutate({ prompt: imgPrompt, context: `${imgStyle} manga art` }, { onSuccess: v => setImgPrompt(v) })}
+                disabled={enhancePrompt.isPending || !imgPrompt.trim()}
+                title="Enhance with Groq AI"
+                className="absolute bottom-2 right-2 flex items-center gap-1 text-[10px] font-medium px-2 py-1 rounded-md bg-primary/20 text-primary border border-primary/30 hover:bg-primary/30 transition-colors disabled:opacity-50">
+                <Zap className="w-3 h-3" />{enhancePrompt.isPending ? "..." : "Enhance"}
+              </button>
+            </div>
             <SelectEl label="Style" value={imgStyle} onChange={v => setImgStyle(v as StyleOption)} options={STYLE_OPTIONS} />
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">Negative Prompt</label>
@@ -244,6 +266,10 @@ export default function AIStudio() {
 
           {/* 6. Story Generator */}
           <GenCard icon={BookText} title="Story Generator" iconColor="text-emerald-400">
+            <div className="flex items-center gap-1.5 mb-1">
+              <Sparkles className="w-3 h-3 text-emerald-400" />
+              <span className="text-[10px] font-semibold text-emerald-400 uppercase tracking-wider">Powered by Groq · Llama 3.3</span>
+            </div>
             <SelectEl label="Genre" value={storyGenre} onChange={v => setStoryGenre(v as StoryGenre)} options={STORY_GENRE_OPTIONS} />
             <div>
               <label className="text-xs text-muted-foreground mb-1 block">Characters (comma-separated)</label>
@@ -252,7 +278,7 @@ export default function AIStudio() {
             </div>
             <SelectEl label="Length" value={storyLength} onChange={v => setStoryLength(v as StoryLength)} options={STORY_LENGTH_OPTIONS} />
             <GenBtn onClick={() => genStory.mutate({ data: { genre: storyGenre, characters: storyChars, length: storyLength } })}
-              disabled={genStory.isPending} label="Generate Story" pendingLabel="Generating..." />
+              disabled={genStory.isPending} label="⚡ Generate Story" pendingLabel="Writing with Groq..." />
             {genStory.data && (
               <div className="relative">
                 <div className="bg-input/20 border border-border rounded-xl p-3 text-xs font-mono leading-relaxed max-h-40 overflow-y-auto whitespace-pre-wrap">
