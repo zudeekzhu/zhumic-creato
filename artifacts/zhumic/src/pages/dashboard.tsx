@@ -25,7 +25,7 @@ export default function Dashboard() {
   const { data: comics } = useListComics();
   const { data: characters } = useListCharacters();
 
-  const recentComics = comics?.slice(0, 3) ?? [];
+  const recentComics = Array.isArray(comics) ? comics.slice(0, 3) : [];
   const totalChars = stats?.totalCharacters ?? characters?.length ?? 0;
 
   return (
